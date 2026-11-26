@@ -1,5 +1,5 @@
 // Camera / microphone acquisition with concurrency control, timeouts and fallbacks.
-import { isTouchMobile } from './util.js';
+import { isTouchMobile, isIOS } from './util.js';
 
 export const QUALITY = {
   hd: { long: 1280, short: 720, label: 'HD' },
@@ -124,7 +124,9 @@ export class CameraManager {
     this.hasVideo = stream.getVideoTracks().length > 0;
     this.hasAudio = stream.getAudioTracks().length > 0;
     const vt = stream.getVideoTracks()[0];
-    if (vt) {
+    // iOS already delivers frames in the device orientation at native field of view, and
+    // applyConstraints on a live iOS camera track can freeze the preview — so skip it there.
+    if (vt && !isIOS) {
       await this.preferNativeFov(vt);
       if (opts.orientation === 'portrait') await this.preferPortrait(vt, opts);
     }

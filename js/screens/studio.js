@@ -91,14 +91,49 @@ export async function mount(view, scriptId) {
       quality: settings.quality, fps: settings.fps, orientation: settings.orientation,
     });
     if (!stream || destroyed) return;
-    video.srcObject = stream;
-    video.play().catch(() => {});
+    attachPreview(stream);
     const at = stream.getAudioTracks()[0];
     if (at) at.addEventListener('mute', onMicMute);
     // Load device lists in the background (labels need permission first).
     cam.listDevices().then((d) => { devices = d; renderDeviceOptions(); });
   }
   const reopenCamera = debounce(openCamera, 350);
+
+  // Show the camera in the preview and make sure frames actually arrive. iOS can refuse to
+  // autoplay (e.g. Low Power Mode) — then a tap starts it. If no picture arrives, say so.
+  let previewWatch = 0;
+  function attachPreview(stream) {
+    video.muted = true; video.playsInline = true;
+    video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
+    video.srcObject = stream;
+    tryPlay();
+    clearTimeout(previewWatch);
+    previewWatch = setTimeout(() => {
+      if (destroyed || cam.stream !== stream || video.videoWidth > 0) return;
+      const vt = stream.getVideoTracks()[0];
+      const diag = vt ? `trek: ${vt.readyState}${vt.muted ? ', muted' : ''}; video: readyState ${video.readyState}, ${video.paused ? 'paused' : 'playing'}` : 'tiada trek video';
+      if (video.paused) { showTapToStart(); return; }
+      const box = $('#camstate');
+      box.hidden = false; box.classList.remove('compact');
+      box.innerHTML = `<p class="cam-err">Kamera dibuka tetapi tiada gambar diterima.</p>
+        <p class="small">Tutup aplikasi lain yang menggunakan kamera (FaceTime, Kamera, WhatsApp), kemudian tekan Cuba semula.</p>
+        <div class="row gap-s center"><button class="btn btn-primary" data-act="retry">Cuba semula</button></div>
+        <p class="small muted">Diagnostik: ${esc(diag)}</p>`;
+    }, 4000);
+  }
+  function tryPlay() {
+    const p = video.play();
+    if (p && p.catch) p.then(() => { if (!$('#camstate').dataset.tap) return; hideTap(); }).catch(() => showTapToStart());
+  }
+  function showTapToStart() {
+    const box = $('#camstate');
+    box.hidden = false; box.classList.remove('compact'); box.dataset.tap = '1';
+    box.innerHTML = `<p>Kamera sedia. Ketik untuk paparkan pratonton.</p><button class="btn btn-primary btn-lg" data-act="play">Ketik untuk mula kamera</button>
+      <p class="small">iPhone kadangkala menyekat video automatik (contohnya dalam Low Power Mode).</p>`;
+  }
+  function hideTap() { const box = $('#camstate'); delete box.dataset.tap; box.hidden = true; box.innerHTML = ''; }
+  video.addEventListener('playing', () => { if ($('#camstate').dataset.tap) hideTap(); });
+  cleanups.push(() => clearTimeout(previewWatch));
   video.addEventListener('loadedmetadata', () => { updateInfo(); });
   video.addEventListener('resize', () => updateInfo());
   function onMicMute() {
@@ -139,6 +174,7 @@ export async function mount(view, scriptId) {
   $('#camstate').addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'retry') openCamera();
+    if (a === 'play') { video.play().then(hideTap).catch(() => toast('Pratonton masih disekat. Matikan Low Power Mode atau cuba semula.', { type: 'warn', timeout: 6000 })); }
     if (a === 'practice') { cam.close(); renderCamState('practice'); }
   });
 
@@ -577,7 +613,7 @@ function template(title) {
   <div class="studio" data-orient="portrait" data-rec="" data-scroll="idle" data-voice="off">
     <div class="stage" id="stage">
       <div class="frame" id="frame">
-        <video id="cam" playsinline muted autoplay disablepictureinpicture></video>
+        <video id="cam" playsinline muted disablepictureinpicture></video>
         <div class="cam-state" id="camstate" hidden></div>
         <div class="framing-note" id="framing-note" hidden></div>
       </div>

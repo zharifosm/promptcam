@@ -351,6 +351,26 @@ const EXP_RIGHT = hueOfSrcX((SRC_W - CROP_W) / 2 + 0.97 * CROP_W);
       return r;
     });
 
+    await test('Camera: autoplay blocked (iOS Low Power Mode) → "tap to start" button shows the preview', async () => {
+      const { ctx, page } = await newPage(browser, { cam: { w: 1080, h: 1920 } });
+      await page.evaluate(() => {
+        const orig = HTMLMediaElement.prototype.play;
+        window.__blockPlay = true;
+        HTMLMediaElement.prototype.play = function () {
+          if (window.__blockPlay && this.id === 'cam') { window.__blockPlay = false; return Promise.reject(new DOMException('blocked', 'NotAllowedError')); }
+          return orig.call(this);
+        };
+      });
+      await openStudio(page, '#/studio', false);
+      await page.waitForSelector('[data-act="play"]', { timeout: 5000 });
+      await page.click('[data-act="play"]');
+      await page.waitForFunction(() => { const v = document.querySelector('#cam'); return !v.paused && v.videoWidth > 0; }, null, { timeout: 5000 });
+      await page.waitForSelector('#camstate', { state: 'hidden', timeout: 3000 }); // overlay hides once preview plays
+      await sleep(4200); // watchdog must not bring the overlay back once frames arrive
+      assert(await page.isHidden('#camstate'), 'overlay came back');
+      await ctx.close();
+    });
+
     await test('Camera: stream that arrives after leaving the studio is released', async () => {
       const { ctx, page } = await newPage(browser, { cam: { mode: 'ok', delay: 2500 } });
       await openStudio(page, '#/studio', false);

@@ -6,7 +6,7 @@
  *   (SKIP_WAITING), which the app does only when no recording is in progress.
  * - Only caches named "promptcam-shell-*" are touched; IndexedDB (scripts, recordings) never is.
  */
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const CACHE = `promptcam-shell-${VERSION}`;
 const SHELL = [
   './',
