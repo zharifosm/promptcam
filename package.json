@@ -1,0 +1,15 @@
+{
+  "name": "promptcam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PromptCam — teleprompter PWA that records camera video + microphone audio on your phone.",
+  "scripts": {
+    "start": "node tests/server.js 8080",
+    "test": "node tests/e2e.js",
+    "build": "scripts/build-dist.sh"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  },
+  "license": "MIT"
+}
